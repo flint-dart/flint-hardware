@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "projectName": "flint_cam_io",
+  "target": "esp32_cam",
+  "idfTarget": "esp32",
+  "boardProfile": "AI-Thinker ESP32-CAM (OV2640 / PSRAM)",
+  "source": "flint-typed-firmware-ir",
+  "runtime": "native-esp-idf-c-no-dart-vm",
+  "program": {
+    "name": "flint_cam_io",
+    "target": "esp32_cam",
+    "operations": [
+      {
+        "operation": "configureDigitalOutput",
+        "pin": 33,
+        "initialLevel": "low"
+      },
+      {
+        "operation": "configureDigitalInput",
+        "pin": 13,
+        "pull": "down"
+      },
+      {
+        "operation": "configurePwmOutput",
+        "pin": 4,
+        "frequencyHz": 1000,
+        "resolutionBits": 12
+      },
+      {
+        "operation": "configureUart",
+        "port": 1,
+        "txPin": 14,
+        "rxPin": 15,
+        "baudRate": 115200,
+        "dataBits": 8,
+        "stopBits": 1,
+        "parity": "none",
+        "rxBufferSize": 1024
+      },
+      {
+        "operation": "repeatForever",
+        "operations": [
+          {
+            "operation": "writeDigitalOutput",
+            "pin": 33,
+            "level": "high"
+          },
+          {
+            "operation": "readDigitalInput",
+            "pin": 13
+          },
+          {
+            "operation": "setPwmDutyFraction",
+            "pin": 4,
+            "fraction": 0.25
+          },
+          {
+            "operation": "writeUart",
+            "port": 1,
+            "data": [
+              70
+            ]
+          },
+          {
+            "operation": "readUart",
+            "port": 1,
+            "maxBytes": 16,
+            "timeoutMicroseconds": 100000
+          },
+          {
+            "operation": "delay",
+            "microseconds": 250000
+          }
+        ]
+      }
+    ]
+  },
+  "artifacts": [
+    "build/bootloader/bootloader.bin",
+    "build/partition_table/partition-table.bin",
+    "build/flint_cam_io.bin"
+  ]
+}

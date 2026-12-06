@@ -1,6 +1,7 @@
 import '../ai/ai_model.dart';
 import '../exceptions/hardware_exception.dart';
 import '../gpio/gpio.dart';
+import '../serial/serial.dart';
 import '../targets/target_profile.dart';
 import '../vision/camera_driver.dart';
 import '../wireless/ble_config.dart';
@@ -64,6 +65,87 @@ final class ConfigurePwmOutput extends FirmwareOperation {
         'pin': pin,
         'frequencyHz': frequencyHz,
         'resolutionBits': resolutionBits,
+      };
+}
+
+/// Samples a configured input and logs its level on the device.
+/// The current IR does not expose the sample to Dart or support branching.
+final class ReadDigitalInput extends FirmwareOperation {
+  const ReadDigitalInput(this.pin);
+
+  final int pin;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+        'operation': 'readDigitalInput',
+        'pin': pin,
+      };
+}
+
+/// Configures a routed, full-duplex UART independently of the log console.
+final class ConfigureUart extends FirmwareOperation {
+  const ConfigureUart(
+    this.port, {
+    required this.txPin,
+    required this.rxPin,
+    this.config = const SerialConfig(),
+    this.rxBufferSize = 1024,
+  });
+
+  final int port;
+  final int txPin;
+  final int rxPin;
+  final SerialConfig config;
+  final int rxBufferSize;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+        'operation': 'configureUart',
+        'port': port,
+        'txPin': txPin,
+        'rxPin': rxPin,
+        'baudRate': config.baudRate,
+        'dataBits': config.dataBits,
+        'stopBits': config.stopBits,
+        'parity': config.parity.name,
+        'rxBufferSize': rxBufferSize,
+      };
+}
+
+/// Writes literal bytes to a configured UART, including zero bytes.
+final class WriteUart extends FirmwareOperation {
+  const WriteUart(this.port, this.data);
+
+  final int port;
+  final List<int> data;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+        'operation': 'writeUart',
+        'port': port,
+        'data': data,
+      };
+}
+
+/// Reads a bounded chunk and logs the received bytes in hexadecimal.
+/// Samples are consumed on-device; value expressions are future IR work.
+final class ReadUart extends FirmwareOperation {
+  const ReadUart(
+    this.port, {
+    this.maxBytes = 64,
+    this.timeout = const Duration(milliseconds: 100),
+  });
+
+  final int port;
+  final int maxBytes;
+  final Duration timeout;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+        'operation': 'readUart',
+        'port': port,
+        'maxBytes': maxBytes,
+        'timeoutMicroseconds': timeout.inMicroseconds,
       };
 }
 
@@ -181,7 +263,7 @@ final class RepeatForever extends FirmwareOperation {
       };
 }
 
-/// A validated, target-agnostic firmware program.
+/// A target-agnostic firmware description, validated by each backend.
 final class FirmwareProgram {
   const FirmwareProgram({
     required this.name,

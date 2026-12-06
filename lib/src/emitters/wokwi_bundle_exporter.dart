@@ -7,18 +7,26 @@ import 'c_emitter.dart';
 import 'cpp_emitter.dart';
 import 'micropython_emitter.dart';
 import 'ros2_python_emitter.dart';
+import 'wokwi_esp32_diagram.dart';
 
 /// Automatically generates Wokwi diagram.json by inspecting the hardware IR pins.
 final class WokwiDiagramGenerator {
   const WokwiDiagramGenerator();
 
   Map<String, Object?> generate(FirmwareProgram program) {
+    if (program.target == BoardTarget.esp32 ||
+        program.target == BoardTarget.esp32Cam) {
+      return generateEsp32WokwiDiagram(program);
+    }
     final List<Map<String, Object?>> parts = <Map<String, Object?>>[];
-    final List<List<String>> connections = <List<String>>[];
+    final List<List<Object>> connections = <List<Object>>[];
 
     // 1. Base MCU Board
     final String boardType = switch (program.target) {
-      BoardTarget.esp32 || BoardTarget.esp32Cam || BoardTarget.esp32s3 => 'board-esp32-devkit-c-v4',
+      BoardTarget.esp32 ||
+      BoardTarget.esp32Cam ||
+      BoardTarget.esp32s3 =>
+        'board-esp32-devkit-c-v4',
       BoardTarget.rp2040 => 'board-pi-pico',
       BoardTarget.stm32f4 => 'board-stm32-f401re',
       BoardTarget.nrf52840 => 'board-nordic-nrf52840-dk',
@@ -45,8 +53,10 @@ final class WokwiDiagramGenerator {
           'left': 50 + (partIndex * 60),
           'attrs': <String, Object?>{'color': 'blue'},
         });
-        connections.add(<String>['mcu:${op.pin}', '$partId:A', 'green', 'v0']);
-        connections.add(<String>['mcu:GND.1', '$partId:C', 'black', 'v0']);
+        connections
+            .add(<Object>['mcu:${op.pin}', '$partId:A', 'green', <String>[]]);
+        connections
+            .add(<Object>['mcu:GND.1', '$partId:C', 'black', <String>[]]);
         partIndex++;
         topOffset += 40;
       } else if (op is ConfigurePwmOutput) {
@@ -60,9 +70,11 @@ final class WokwiDiagramGenerator {
             'left': 200 + (partIndex * 80),
             'attrs': <String, Object?>{},
           });
-          connections.add(<String>['mcu:${op.pin}', '$partId:PWM', 'orange', 'v0']);
-          connections.add(<String>['mcu:5V', '$partId:V+', 'red', 'v0']);
-          connections.add(<String>['mcu:GND.2', '$partId:GND', 'black', 'v0']);
+          connections.add(
+              <Object>['mcu:${op.pin}', '$partId:PWM', 'orange', <String>[]]);
+          connections.add(<Object>['mcu:5V', '$partId:V+', 'red', <String>[]]);
+          connections
+              .add(<Object>['mcu:GND.2', '$partId:GND', 'black', <String>[]]);
           partIndex++;
         }
       } else if (op is ConfigureDigitalInput) {
@@ -75,9 +87,11 @@ final class WokwiDiagramGenerator {
           'left': 150 + (partIndex * 40),
           'attrs': <String, Object?>{},
         });
-        connections.add(<String>['mcu:${op.pin}', '$partId:ECHO', 'yellow', 'v0']);
-        connections.add(<String>['mcu:5V', '$partId:VCC', 'red', 'v0']);
-        connections.add(<String>['mcu:GND.1', '$partId:GND', 'black', 'v0']);
+        connections.add(
+            <Object>['mcu:${op.pin}', '$partId:ECHO', 'yellow', <String>[]]);
+        connections.add(<Object>['mcu:5V', '$partId:VCC', 'red', <String>[]]);
+        connections
+            .add(<Object>['mcu:GND.1', '$partId:GND', 'black', <String>[]]);
         partIndex++;
       }
     }
@@ -119,8 +133,11 @@ final class FirmwareBundleExporter {
     await File('${outputDirectory.path}/ros2_node.py').writeAsString(rosCode);
 
     // 5. Auto-Generate Wokwi diagram.json based on IR pins
-    final Map<String, Object?> diagram = const WokwiDiagramGenerator().generate(program);
-    final String diagramJson = const JsonEncoder.withIndent('  ').convert(diagram);
-    await File('${outputDirectory.path}/diagram.json').writeAsString(diagramJson);
+    final Map<String, Object?> diagram =
+        const WokwiDiagramGenerator().generate(program);
+    final String diagramJson =
+        const JsonEncoder.withIndent('  ').convert(diagram);
+    await File('${outputDirectory.path}/diagram.json')
+        .writeAsString(diagramJson);
   }
 }

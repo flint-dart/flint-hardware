@@ -1,0 +1,29 @@
+name: Flint ESP32 GPIO and UART smoke test
+version: 1
+author: Flint Hardware
+steps:
+  - wait-serial: 'GPIO 25 HIGH'
+  - expect-pin:
+      part-id: mcu
+      name: '25'
+      value: 1
+  - wait-serial: 'GPIO 32 input=1'
+  - wait-serial: 'UART 1 received 6 bytes'
+  - wait-serial: '00 01 55 aa fe ff'
+  - wait-serial: 'UART 2 received 4 bytes'
+  - wait-serial: '10 20 80 ff'
+  - set-control:
+      part-id: button_32
+      control: pressed
+      value: 1
+  - wait-serial: 'GPIO 32 input=0'
+  - set-control:
+      part-id: button_32
+      control: pressed
+      value: 0
+  - wait-serial: 'GPIO 32 input=1'
+  - wait-serial: 'GPIO 25 LOW'
+  - expect-pin:
+      part-id: mcu
+      name: '25'
+      value: 0

@@ -2,9 +2,35 @@ import 'package:flint_hardware/flint_hardware.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('builder preserves UART framing and captures bounded I/O operations',
+      () {
+    final FirmwareBuilder builder = FirmwareBuilder('io');
+    final int input = builder.digitalInput(34);
+    final int uart = builder.uart(1,
+        txPin: 17,
+        rxPin: 16,
+        config: const SerialConfig(baudRate: 9600, parity: SerialParity.odd));
+    final List<int> data = <int>[0, 255];
+    builder.loop((FirmwareLoopContext loop) {
+      loop.readDigital(input);
+      loop.writeUart(uart, data);
+      loop.readUart(uart, maxBytes: 32, timeout: Duration.zero);
+    });
+    data[0] = 42;
+    final FirmwareProgram program = builder.build();
+    final ConfigureUart setup = program.operations[1] as ConfigureUart;
+    expect(setup.toJson()['parity'], 'odd');
+    expect(setup.toJson()['baudRate'], 9600);
+    final RepeatForever loop = program.operations.last as RepeatForever;
+    expect(loop.operations.first, isA<ReadDigitalInput>());
+    expect((loop.operations[1] as WriteUart).data, <int>[0, 255]);
+    expect(
+        (loop.operations.last as ReadUart).toJson()['timeoutMicroseconds'], 0);
+  });
   group('FirmwareBuilder (Zero-Boilerplate Declarative API)', () {
     test('builds an Edge AI & Computer Vision pipeline declaratively', () {
-      final builder = FirmwareBuilder('cam_ai_bot', target: BoardTarget.esp32Cam);
+      final builder =
+          FirmwareBuilder('cam_ai_bot', target: BoardTarget.esp32Cam);
 
       builder.camera(
         resolution: CameraResolution.qvga,
@@ -38,8 +64,11 @@ void main() {
       expect(program.operations.length, 4); // Camera, Model, Output, Loop
     });
 
-    test('builds Bluetooth LE and Mesh Swarm configurations with zero magic strings', () {
-      final builder = FirmwareBuilder('swarm_robot', target: BoardTarget.nrf52840);
+    test(
+        'builds Bluetooth LE and Mesh Swarm configurations with zero magic strings',
+        () {
+      final builder =
+          FirmwareBuilder('swarm_robot', target: BoardTarget.nrf52840);
 
       // Declarative BLE with typed services and characteristics
       builder.bluetooth(

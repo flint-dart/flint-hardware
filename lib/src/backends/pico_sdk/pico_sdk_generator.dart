@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../../compiler/firmware_program.dart';
+import '../../compiler/firmware_validation.dart';
 import '../../exceptions/hardware_exception.dart';
 import '../../gpio/gpio.dart';
 import '../../targets/board_profiles.dart';
@@ -36,6 +37,7 @@ final class PicoSdkProjectGenerator {
     Directory outputDirectory, {
     bool overwrite = false,
   }) async {
+    rejectUnsupportedIoOperations(program, backend: 'Pico SDK');
     final Rp2040Profile profile = TargetRegistry.getProfile(BoardTarget.rp2040) as Rp2040Profile;
     final _ValidatedPicoProgram validated = _validate(program, profile);
 

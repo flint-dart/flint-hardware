@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "projectName": "flint_peripherals",
+  "target": "esp32",
+  "idfTarget": "esp32",
+  "boardProfile": "Espressif ESP32 DevKit (Xtensa LX6)",
+  "source": "flint-typed-firmware-ir",
+  "runtime": "native-esp-idf-c-no-dart-vm",
+  "program": {
+    "name": "flint_peripherals",
+    "target": "esp32",
+    "operations": [
+      {
+        "operation": "configureDigitalOutput",
+        "pin": 2,
+        "initialLevel": "high"
+      },
+      {
+        "operation": "configureDigitalInput",
+        "pin": 4,
+        "pull": "up"
+      },
+      {
+        "operation": "configureDigitalInput",
+        "pin": 34,
+        "pull": "none"
+      },
+      {
+        "operation": "configurePwmOutput",
+        "pin": 18,
+        "frequencyHz": 5000,
+        "resolutionBits": 8
+      },
+      {
+        "operation": "configurePwmOutput",
+        "pin": 19,
+        "frequencyHz": 5000,
+        "resolutionBits": 8
+      },
+      {
+        "operation": "configurePwmOutput",
+        "pin": 21,
+        "frequencyHz": 50,
+        "resolutionBits": 12
+      },
+      {
+        "operation": "configureUart",
+        "port": 1,
+        "txPin": 17,
+        "rxPin": 16,
+        "baudRate": 9600,
+        "dataBits": 7,
+        "stopBits": 2,
+        "parity": "even",
+        "rxBufferSize": 256
+      },
+      {
+        "operation": "configureUart",
+        "port": 2,
+        "txPin": 22,
+        "rxPin": 23,
+        "baudRate": 115200,
+        "dataBits": 8,
+        "stopBits": 1,
+        "parity": "none",
+        "rxBufferSize": 1024
+      },
+      {
+        "operation": "log",
+        "message": "ready \"quoted\" \\ path\n100%"
+      },
+      {
+        "operation": "repeatForever",
+        "operations": [
+          {
+            "operation": "readDigitalInput",
+            "pin": 4
+          },
+          {
+            "operation": "readDigitalInput",
+            "pin": 34
+          },
+          {
+            "operation": "writeDigitalOutput",
+            "pin": 2,
+            "level": "low"
+          },
+          {
+            "operation": "setPwmDutyFraction",
+            "pin": 18,
+            "fraction": 0.0
+          },
+          {
+            "operation": "setPwmDutyFraction",
+            "pin": 19,
+            "fraction": 1.0
+          },
+          {
+            "operation": "setPwmDutyFraction",
+            "pin": 21,
+            "fraction": 0.5
+          },
+          {
+            "operation": "writeUart",
+            "port": 1,
+            "data": [
+              0,
+              34,
+              92,
+              255
+            ]
+          },
+          {
+            "operation": "readUart",
+            "port": 1,
+            "maxBytes": 32,
+            "timeoutMicroseconds": 100000
+          },
+          {
+            "operation": "writeUart",
+            "port": 2,
+            "data": [
+              70,
+              10
+            ]
+          },
+          {
+            "operation": "readUart",
+            "port": 2,
+            "maxBytes": 16,
+            "timeoutMicroseconds": 0
+          },
+          {
+            "operation": "delay",
+            "microseconds": 1000
+          },
+          {
+            "operation": "log",
+            "message": "loop 100%"
+          }
+        ]
+      }
+    ]
+  },
+  "artifacts": [
+    "build/bootloader/bootloader.bin",
+    "build/partition_table/partition-table.bin",
+    "build/flint_peripherals.bin"
+  ]
+}

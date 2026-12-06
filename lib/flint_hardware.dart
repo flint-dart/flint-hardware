@@ -43,3 +43,4 @@ export 'src/telemetry/telemetry_packet.dart';
 export 'src/vision/camera_driver.dart';
 export 'src/wireless/ble_config.dart';
 export 'src/wireless/mesh_config.dart';
+export 'src/wokwi/wokwi_toolchain.dart';

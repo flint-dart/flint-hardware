@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../../compiler/firmware_program.dart';
+import '../../compiler/firmware_validation.dart';
 import '../../exceptions/hardware_exception.dart';
 import '../../gpio/gpio.dart';
 import '../../targets/board_profiles.dart';
@@ -33,6 +34,7 @@ final class ZephyrProjectGenerator {
     Directory outputDirectory, {
     bool overwrite = false,
   }) async {
+    rejectUnsupportedIoOperations(program, backend: 'Zephyr');
     final TargetProfile profile = TargetRegistry.getProfile(program.target);
     final _ValidatedZephyrProgram validated = _validate(program, profile);
 

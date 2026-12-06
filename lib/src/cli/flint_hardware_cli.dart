@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import '../backends/esp32/esp32_firmware.dart';
@@ -11,7 +12,9 @@ import '../emitters/micropython_emitter.dart';
 import '../emitters/ros2_python_emitter.dart';
 import '../emitters/wokwi_bundle_exporter.dart';
 import '../exceptions/hardware_exception.dart';
+import '../gpio/gpio.dart';
 import '../targets/target_profile.dart';
+import '../wokwi/wokwi_toolchain.dart';
 
 typedef CliWrite = void Function(String message);
 
@@ -21,6 +24,7 @@ Future<int> runFlintHardwareCli(
   CliWrite? output,
   CliWrite? errorOutput,
   EspIdfToolchain toolchain = const EspIdfToolchain(),
+  WokwiToolchain wokwiToolchain = const WokwiToolchain(),
 }) async {
   final CliWrite out = output ?? stdout.writeln;
   final CliWrite err = errorOutput ?? stderr.writeln;
@@ -32,23 +36,25 @@ Future<int> runFlintHardwareCli(
   }
 
   final String command = arguments.first;
-  final _CliArguments options = _CliArguments(arguments.skip(1).toList());
   try {
+    final _CliArguments options = _CliArguments(arguments.skip(1).toList());
     switch (command) {
       case 'doctor':
-        return _doctor(toolchain, out, err);
+        return await _doctor(toolchain, out, err);
       case 'devices':
-        return _devices(out);
+        return await _devices(out);
       case 'build':
-        return _build(options, toolchain, out, err);
+        return await _build(options, toolchain, out, err);
       case 'export':
-        return _export(options, out, err);
+        return await _export(options, out, err);
       case 'simulate':
-        return _simulate(options, out, err);
+        return await _simulate(options, out, err);
+      case 'wokwi':
+        return await _wokwi(options, wokwiToolchain, out, err);
       case 'flash':
-        return _flash(options, toolchain, out, err);
+        return await _flash(options, toolchain, out, err);
       case 'monitor':
-        return _monitor(options, toolchain, out, err);
+        return await _monitor(options, toolchain, out, err);
       default:
         err('Unknown command: $command\n\n$_usage');
         return 64;
@@ -72,7 +78,7 @@ Future<int> _doctor(
     final EspIdfCommandResult result = await toolchain.version();
     if (result.succeeded) {
       out('ESP-IDF: ${result.standardOutput}');
-      out('Status: ready to generate and build ESP32 projects');
+      out('Status: idf.py is available; compiler and hardware are not verified');
       return 0;
     }
     err('ESP-IDF check failed: ${result.standardError}');
@@ -103,7 +109,8 @@ Future<int> _export(
   CliWrite out,
   CliWrite err,
 ) async {
-  final String targetIdentifier = options.value('target', defaultValue: 'esp32');
+  final String targetIdentifier =
+      options.value('target', defaultValue: 'esp32');
   final BoardTarget boardTarget = BoardTarget.fromIdentifier(targetIdentifier);
   final String langIdentifier = options.value('lang', defaultValue: 'c');
   final ExportLanguage lang = ExportLanguage.fromIdentifier(langIdentifier);
@@ -142,7 +149,8 @@ Future<int> _simulate(
   CliWrite out,
   CliWrite err,
 ) async {
-  final String targetIdentifier = options.value('target', defaultValue: 'esp32');
+  final String targetIdentifier =
+      options.value('target', defaultValue: 'esp32');
   final BoardTarget boardTarget = BoardTarget.fromIdentifier(targetIdentifier);
   final int pin = options.integer('pin', defaultValue: 2);
   final int periodMs = options.integer('period-ms', defaultValue: 500);
@@ -159,12 +167,14 @@ Future<int> _simulate(
     target: boardTarget,
   );
 
-  await const FirmwareBundleExporter().exportToDirectory(program, outputDirectory);
+  await const FirmwareBundleExporter()
+      .exportToDirectory(program, outputDirectory);
 
   out('================================================================');
   out('       FLINT HARDWARE: WOKWI SIMULATION BUNDLE GENERATED        ');
   out('================================================================');
   out('Output Directory: ${outputDirectory.path}');
+  out('Template export only; no firmware compiled or simulation started.');
   out('Files generated:');
   out('  • diagram.json  (Wokwi Circuit Wiring)');
   out('  • main.py       (MicroPython Entrypoint)');
@@ -173,7 +183,9 @@ Future<int> _simulate(
   out('  • ros2_node.py  (ROS 2 Python Node)');
   out('');
   final String wokwiUrl = switch (boardTarget) {
-    BoardTarget.esp32 || BoardTarget.esp32Cam || BoardTarget.esp32s3 =>
+    BoardTarget.esp32 ||
+    BoardTarget.esp32Cam ||
+    BoardTarget.esp32s3 =>
       'https://wokwi.com/projects/new/micropython-esp32',
     BoardTarget.rp2040 => 'https://wokwi.com/projects/new/micropython-pi-pico',
     BoardTarget.stm32f4 => 'https://wokwi.com/projects/new/stm32',
@@ -193,34 +205,77 @@ Future<int> _build(
   CliWrite out,
   CliWrite err,
 ) async {
-  final String targetIdentifier = options.value('target', defaultValue: 'esp32');
+  final String targetIdentifier =
+      options.value('target', defaultValue: 'esp32');
   final BoardTarget boardTarget = BoardTarget.fromIdentifier(targetIdentifier);
   final String example = options.value('example', defaultValue: 'blink');
-  if (example != 'blink') {
-    throw FormatException('Only --example=blink is implemented as a built-in CLI template.');
+  if (example != 'blink' && example != 'io') {
+    throw FormatException('Built-in examples: --example=blink|io.');
+  }
+  if (example == 'io' && boardTarget != BoardTarget.esp32) {
+    throw UnsupportedCapabilityException(
+      capability: 'built-in io example on ${boardTarget.identifier}',
+      backend: 'CLI (the io example uses ESP32 DevKit pins)',
+    );
   }
 
-  final int pin = options.integer('pin', defaultValue: boardTarget == BoardTarget.nrf52840 ? 13 : 2);
+  final int pin = options.integer('pin',
+      defaultValue: boardTarget == BoardTarget.nrf52840 ? 13 : 2);
   final int periodMilliseconds =
       options.integer('period-ms', defaultValue: 500);
   final Directory outputDirectory = Directory(
     options.value(
       'output',
-      defaultValue: 'build${Platform.pathSeparator}${boardTarget.identifier}_blink',
+      defaultValue:
+          'build${Platform.pathSeparator}${boardTarget.identifier}_$example',
     ),
   ).absolute;
 
-  final FirmwareProgram program = FirmwareProgram.blink(
-    pin: pin,
-    period: Duration(milliseconds: periodMilliseconds),
-    target: boardTarget,
-  );
+  final FirmwareProgram program = example == 'io'
+      ? FirmwareProgram(
+          name: 'flint_io',
+          target: boardTarget,
+          operations: <FirmwareOperation>[
+            ConfigureDigitalOutput(pin),
+            ConfigureDigitalInput(
+                options.integer('input-pin', defaultValue: 34)),
+            ConfigurePwmOutput(
+              options.integer('pwm-pin', defaultValue: 18),
+              frequencyHz: options.integer('frequency-hz', defaultValue: 5000),
+              resolutionBits:
+                  options.integer('resolution-bits', defaultValue: 10),
+            ),
+            ConfigureUart(
+              options.integer('uart-port', defaultValue: 1),
+              txPin: options.integer('tx-pin', defaultValue: 17),
+              rxPin: options.integer('rx-pin', defaultValue: 16),
+            ),
+            RepeatForever(<FirmwareOperation>[
+              WriteDigitalOutput(pin, DigitalLevel.high),
+              ReadDigitalInput(options.integer('input-pin', defaultValue: 34)),
+              SetPwmDutyFraction(
+                  options.integer('pwm-pin', defaultValue: 18), 0.5),
+              WriteUart(options.integer('uart-port', defaultValue: 1),
+                  const <int>[70, 108, 105, 110, 116, 10]),
+              ReadUart(options.integer('uart-port', defaultValue: 1)),
+              FirmwareDelay(Duration(milliseconds: periodMilliseconds)),
+              WriteDigitalOutput(pin, DigitalLevel.low),
+              FirmwareDelay(Duration(milliseconds: periodMilliseconds)),
+            ]),
+          ],
+        )
+      : FirmwareProgram.blink(
+          pin: pin,
+          period: Duration(milliseconds: periodMilliseconds),
+          target: boardTarget,
+        );
 
   switch (boardTarget) {
     case BoardTarget.esp32:
     case BoardTarget.esp32Cam:
     case BoardTarget.esp32s3:
-      final EspIdfProject project = await const EspIdfProjectGenerator().generate(
+      final EspIdfProject project =
+          await const EspIdfProjectGenerator().generate(
         program,
         outputDirectory,
         overwrite: true,
@@ -233,7 +288,7 @@ Future<int> _build(
         return 0;
       }
       final EspIdfCommandResult result =
-          await toolchain.build(project.directory, target: boardTarget.identifier);
+          await toolchain.build(project.directory, target: project.idfTarget);
       _printCommandResult(result, out, err);
       if (result.succeeded) {
         out('Application image: ${project.applicationBinary.path}');
@@ -242,7 +297,8 @@ Future<int> _build(
       return result.exitCode;
 
     case BoardTarget.rp2040:
-      final PicoSdkProject project = await const PicoSdkProjectGenerator().generate(
+      final PicoSdkProject project =
+          await const PicoSdkProjectGenerator().generate(
         program,
         outputDirectory,
         overwrite: true,
@@ -255,7 +311,8 @@ Future<int> _build(
 
     case BoardTarget.stm32f4:
     case BoardTarget.nrf52840:
-      final ZephyrProject project = await const ZephyrProjectGenerator().generate(
+      final ZephyrProject project =
+          await const ZephyrProjectGenerator().generate(
         program,
         outputDirectory,
         overwrite: true,
@@ -266,6 +323,53 @@ Future<int> _build(
       out('Build with: west build -b ${boardTarget.identifier} ${project.directory.path}');
       return 0;
   }
+}
+
+Future<int> _wokwi(
+  _CliArguments options,
+  WokwiToolchain toolchain,
+  CliWrite out,
+  CliWrite err,
+) async {
+  final Directory directory = _requiredProject(options);
+  final WokwiCommandResult result;
+  if (options.flag('lint')) {
+    result = await toolchain.lint(directory);
+  } else {
+    final File manifestFile = File('${directory.path}/flint_program.json');
+    if (!await manifestFile.exists()) {
+      throw const FormatException(
+          'Generate an ESP-IDF project first; flint_program.json is missing.');
+    }
+    final Object? metadata = jsonDecode(await manifestFile.readAsString());
+    if (metadata is! Map<String, Object?> ||
+        metadata['projectName'] is! String ||
+        !RegExp(r'^[a-z][a-z0-9_]*$')
+            .hasMatch(metadata['projectName']! as String) ||
+        (metadata['target'] != 'esp32' && metadata['target'] != 'esp32_cam')) {
+      throw const FormatException(
+          'Not a current Flint ESP-IDF manifest. Regenerate the project first.');
+    }
+    result = await toolchain.run(
+      EspIdfProject(
+        directory: directory,
+        projectName: metadata['projectName']! as String,
+        target: metadata['target']! as String,
+      ),
+      timeout: Duration(
+          milliseconds: options.integer('timeout-ms', defaultValue: 10000)),
+      expectText: options.valueOrNull('expect-text'),
+      failText: options.valueOrNull('fail-text'),
+      scenario: options.valueOrNull('scenario'),
+      serialLogFile: options.valueOrNull('serial-log'),
+      vcdFile: options.valueOrNull('vcd'),
+    );
+  }
+  if (result.standardOutput.isNotEmpty) out(result.standardOutput);
+  if (result.standardError.isNotEmpty) err(result.standardError);
+  out('Wokwi CLI exit code: ${result.exitCode}. '
+      'This is not physical hardware validation.');
+  return result.exitCode;
 }
 
 Future<int> _flash(
@@ -417,14 +521,21 @@ Usage:
                         [--pin=2] [--period-ms=500] [--output=exported_file]
   flint_hardware simulate [--target=esp32|rp2040|stm32f4|nrf52840] [--pin=2] [--period-ms=500]
   flint_hardware build  [--target=esp32|esp32_cam|rp2040|stm32f4|nrf52840]
-                        [--example=blink] [--pin=2] [--period-ms=500]
+                        [--example=blink|io] [--pin=2] [--period-ms=500]
                         [--output=build/firmware] [--generate-only]
+                        io (ESP32 DevKit): [--input-pin=34] [--pwm-pin=18]
+                        [--frequency-hz=5000] [--resolution-bits=10]
+                        [--uart-port=1] [--tx-pin=17] [--rx-pin=16]
   flint_hardware flash   --project=build/esp32_blink --port=COM7
   flint_hardware monitor --project=build/esp32_blink --port=COM7
+  flint_hardware wokwi   --project=build/firmware [--lint]
+                        [--timeout-ms=10000] [--scenario=wokwi-test.yaml]
+                        [--expect-text="text"] [--fail-text="text"]
+                        [--serial-log=serial.log] [--vcd=signals.vcd]
 
 Supported targets:
   esp32       Espressif ESP32 DevKit (ESP-IDF)
-  esp32_cam   AI-Thinker ESP32-CAM (ESP-IDF + Camera)
+  esp32_cam   AI-Thinker ESP32-CAM (basic I/O only; camera unsupported)
   rp2040      Raspberry Pi Pico (Pico SDK)
   stm32f4     STMicroelectronics STM32F4 Discovery (Zephyr RTOS)
   nrf52840    Nordic Semiconductor nRF52840 DK (Zephyr RTOS)

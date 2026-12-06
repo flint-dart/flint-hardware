@@ -1,0 +1,5 @@
+# ESP-IDF must build the firmware before Wokwi can run it.
+[wokwi]
+version = 1
+firmware = "build/flasher_args.json"
+elf = "build/flint_blink.elf"

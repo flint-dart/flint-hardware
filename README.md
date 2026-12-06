@@ -21,11 +21,26 @@
 
 **Flint Hardware brings the elegance, type-safety, and productivity of Dart into the physical world.**
 
+**ESP32 implementation status:** The ESP-IDF backend generates native C for
+digital output, sampled/logged digital input, PWM, and UART 1/2 on classic ESP32
+and ESP32-CAM. Camera, AI, BLE, mesh, and ESP32-S3 generation are explicitly
+rejected. A local ESP-IDF 5.4/5.5 toolchain is required to compile; generated
+source and passing Dart tests do not establish physical hardware validation.
+See the [ESP32 backend support and hardware test plan](doc/esp32.md).
+Generated ESP-IDF projects now include a native Wokwi test circuit and build
+artifact configuration. Follow the [first ESP32 simulation guide and verification report](doc/esp32_wokwi.md).
+Real native builds have now passed with ESP-IDF 5.5.5; ESP-IDF and Wokwi CLI
+are installed. Virtual execution remains unverified: CLI execution needs a
+Wokwi CI token, or interactive VS Code execution needs an activated editor
+license. No physical validation has been performed. See the
+[latest native build and execution verification](doc/esp32_execution_verification.md)
+for the build matrix, retained artifacts and separate verification gates.
+
 Traditionally, building embedded hardware and robots required dealing with complex C/C++ toolchains, FreeRTOS pointers, memory leaks, fragile CMake scripts, and board-specific vendor lock-in.
 
 Flint completely changes this:
 1. **You write pure Declarative Dart**: Clean, type-safe code with zero C boilerplate and zero magic strings.
-2. **You test with 1-Click Simulation**: Instant virtual execution in [Wokwi](https://wokwi.com/) and in-memory Dart tests with auto-generated circuit diagrams.
+2. **You test with simulation**: In-memory Dart tests and generated ESP32 circuits for optional [Wokwi](https://wokwi.com/) execution after a native ESP-IDF build.
 3. **You compile to Production Native Binaries**: Seamlessly emits native ESP-IDF, Raspberry Pi Pico SDK, Zephyr RTOS, ANSI C99, Arduino C++, MicroPython, or ROS 2 Python nodes.
 
 ---
@@ -34,7 +49,7 @@ Flint completely changes this:
 
 * 🚀 **Multi-MCU Native Generation**: Native `.bin`, `.elf`, and `.uf2` toolchains for **ESP32**, **ESP32-CAM**, **ESP32-S3**, **Raspberry Pi Pico (RP2040)**, **STM32F4**, and **Nordic nRF52840**.
 * 🌐 **Universal Multi-Language Exporters**: Export your hardware logic into **ANSI C (C99)**, **Arduino C++**, **MicroPython**, or **ROS 2 Python Nodes (`rclpy`)**.
-* 🎮 **1-Click Wokwi Simulation**: Automatic circuit generation (`diagram.json`) and instant browser simulation via `flint_hardware simulate`.
+* 🎮 **Native ESP32 Wokwi workflow**: Automatic `diagram.json`/`wokwi.toml` generation; optional `flint_hardware wokwi` execution consumes real ESP-IDF build outputs. Legacy `simulate` exports templates only.
 * 🤖 **Plug-and-Play Robotics Drivers**: 1-line drivers for Ultrasonic Sonar (`HC-SR04`), 6-Axis IMUs (`MPU6050`), 2-Wheel Differential Drive (`L298N`), and Environmental Sensors (`DHT22`).
 * 🧠 **Edge AI & Computer Vision**: Native descriptors for Quantized TinyML / TFLite Micro models and camera pipelines (`QVGA`, `VGA`, `RGB565`, `JPEG`).
 * 📡 **Zero-String Mesh & Bluetooth LE**: Type-safe swarm mesh (`SwarmId.robotics`) and standard BLE GATT telemetry services with zero magic strings.
@@ -122,18 +137,20 @@ dart run robot.dart
 
 ---
 
-## 🎮 1-Click Simulation in Wokwi (No Hardware Required!)
+## ESP32 Simulation in Wokwi
 
-You can simulate your code right in your web browser with zero hardware:
+Generate the LED/button, two-channel PWM and binary UART loopback example:
 
-```bash
-# Auto-generates diagram.json circuit map and launches simulation
-dart run bin/flint_hardware.dart simulate --target=esp32 --pin=2
+```text
+dart run example/esp32_wokwi.dart build/esp32_wokwi
 ```
 
-1. Open **[https://wokwi.com/projects/new/micropython-esp32](https://wokwi.com/projects/new/micropython-esp32)**.
-2. Paste the contents of `build/robot_demo/main.py`.
-3. Click **Play (▶)** and watch your virtual robot run in real-time!
+This writes source/configuration only. Build the generated project with
+ESP-IDF 5.4/5.5, then use Wokwi CLI or VS Code. The
+[simulation guide](doc/esp32_wokwi.md#run-the-first-simulation) includes setup,
+exact commands, assertions, evidence capture and remaining limitations.
+The legacy `simulate` command still exports language templates; it does not
+compile or launch native firmware.
 
 ---
 
@@ -193,7 +210,8 @@ void main() {
 | :--- | :--- | :--- |
 | `doctor` | Checks local toolchain availability (ESP-IDF, GCC, Python) | `dart run flint_hardware doctor` |
 | `devices` | Lists connected serial USB boards and COM ports | `dart run flint_hardware devices` |
-| `simulate` | Generates Wokwi `diagram.json` and simulation bundle | `dart run flint_hardware simulate --target=esp32` |
+| `simulate` | Exports legacy language templates and a diagram; no execution | `dart run flint_hardware simulate --target=esp32` |
+| `wokwi` | Optionally lints or runs an already-built native ESP32 project | `dart run flint_hardware:flint_hardware wokwi --project=build/esp32_wokwi --scenario=wokwi-test.yaml` |
 | `export` | Exports hardware logic to C, C++, MicroPython, or ROS 2 | `dart run flint_hardware export --lang=micropython --target=rp2040` |
 | `build` | Generates native CMake/C firmware projects | `dart run flint_hardware build --target=rp2040 --generate-only` |
 | `flash` | Flashes compiled binary to physical hardware over USB | `dart run flint_hardware flash --project=build/esp32 --port=COM3` |

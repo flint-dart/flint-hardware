@@ -7,6 +7,7 @@ import '../drivers/hc_sr04_sonar.dart';
 import '../drivers/mpu6050_imu.dart';
 import '../emitters/wokwi_bundle_exporter.dart';
 import '../gpio/gpio.dart';
+import '../serial/serial.dart';
 import '../targets/target_profile.dart';
 import '../vision/camera_driver.dart';
 import '../wireless/ble_config.dart';
@@ -42,6 +43,24 @@ final class FirmwareBuilder {
       resolutionBits: resolutionBits,
     ));
     return pin;
+  }
+
+  /// Configures a UART; supported ports and pins depend on the backend.
+  int uart(
+    int port, {
+    required int txPin,
+    required int rxPin,
+    SerialConfig config = const SerialConfig(),
+    int rxBufferSize = 1024,
+  }) {
+    _setupOps.add(ConfigureUart(
+      port,
+      txPin: txPin,
+      rxPin: rxPin,
+      config: config,
+      rxBufferSize: rxBufferSize,
+    ));
+    return port;
   }
 
   /// Configures on-board camera with zero boilerplate.
@@ -150,7 +169,7 @@ final class FirmwareBuilder {
     _loopOps.addAll(context._operations);
   }
 
-  /// Compiles the builder into a validated FirmwareProgram.
+  /// Builds the IR; the selected backend performs capability validation.
   FirmwareProgram build() {
     final List<FirmwareOperation> allOps = <FirmwareOperation>[
       ..._setupOps,
@@ -166,7 +185,8 @@ final class FirmwareBuilder {
   /// Framework-level export: compiles and generates all multi-language & Wokwi simulation files.
   Future<void> exportBundle(Directory outputDirectory) async {
     final FirmwareProgram program = build();
-    await const FirmwareBundleExporter().exportToDirectory(program, outputDirectory);
+    await const FirmwareBundleExporter()
+        .exportToDirectory(program, outputDirectory);
   }
 }
 
@@ -180,6 +200,24 @@ final class FirmwareLoopContext {
 
   void setPwm(int pin, double fraction) {
     _operations.add(SetPwmDutyFraction(pin, fraction));
+  }
+
+  /// Samples and logs a digital input on the device.
+  void readDigital(int pin) {
+    _operations.add(ReadDigitalInput(pin));
+  }
+
+  void writeUart(int port, List<int> data) {
+    _operations.add(WriteUart(port, List<int>.unmodifiable(data)));
+  }
+
+  /// Consumes and logs a bounded UART chunk on the device.
+  void readUart(
+    int port, {
+    int maxBytes = 64,
+    Duration timeout = const Duration(milliseconds: 100),
+  }) {
+    _operations.add(ReadUart(port, maxBytes: maxBytes, timeout: timeout));
   }
 
   void delay(Duration duration) {
